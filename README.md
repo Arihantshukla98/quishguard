@@ -5,9 +5,8 @@
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-336791?style=flat-square&logo=postgresql)
-![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker)
 
-**QR Safe (QuishGuard Sentinel)** is a full-stack, real-time QR code phishing (*quishing*) interception and threat-analysis platform. Users can upload QR images or multi-page PDF documents to extract embedded URLs and evaluate them through a multi-layer detection pipeline combining static lexical heuristics, a Smile Random Forest ML classifier, and parallel threat-intelligence lookups.
+**QR Safe (QuishGuard Sentinel)** is a full-stack, real-time QR code phishing (*quishing*) detection and threat-analysis platform. Users can upload QR images or multi-page PDF documents to extract embedded URLs and evaluate them through a multi-layer detection pipeline combining static lexical heuristics, a Smile Random Forest ML classifier, and parallel threat-intelligence lookups.
 
 ---
 
@@ -34,7 +33,7 @@
 ## Architecture Overview
 
 ```text
-┌─────────────────────┐        HTTPS / REST        ┌───────────────────────────────────────────┐
+┌─────────────────────┐        HTTP / REST         ┌───────────────────────────────────────────┐
 │   React + Vite UI   │ ─────────────────────────▶ │       Spring Boot 3.2 REST API (:8080)    │
 │   Tailwind + Axios  │                            │                                           │
 └─────────────────────┘                            │  1. FileValidation (Tika + size/MIME)     │
@@ -63,7 +62,6 @@
 | **Machine Learning** | Smile Core 3.0.1 (`RandomForest` on 13 URL lexical features) |
 | **Frontend** | React 19, Vite 8, Tailwind CSS 3, React Router 7, Zustand 5, Axios, Lucide Icons, React Dropzone |
 | **Database** | PostgreSQL (`quishguard`) |
-| **Deployment** | Multi-stage Docker (`maven:3.9.9-eclipse-temurin-21` → `eclipse-temurin:21-jre`), Render Blueprint (`render.yaml`) |
 
 ---
 
@@ -72,9 +70,6 @@
 ```text
 quishguard-sentinel/
 ├── pom.xml                                  # Parent Maven POM
-├── Dockerfile                               # Multi-stage Docker build for backend
-├── docker-entrypoint.sh                     # Parses DATABASE_URL and launches Spring Boot
-├── render.yaml                              # 1-click Render Blueprint (DB + Backend + Frontend)
 ├── models/
 │   └── url_classifier.model                 # Pre-trained Smile Random Forest model
 ├── backend/
@@ -97,10 +92,9 @@ quishguard-sentinel/
 
 ---
 
-## Local Development Setup
+## Getting Started
 
 ### Prerequisites
-Install the following tools on your machine:
 - **JDK 17+** (tested with JDK 21)
 - **Apache Maven 3.9+**
 - **Node.js 18+** & **npm**
@@ -112,8 +106,8 @@ CREATE DATABASE quishguard;
 ```
 *(Flyway runs migrations `V1`–`V9` automatically when the backend starts.)*
 
-### 2. Configure Secrets (`.env.local`)
-Create a `.env.local` file in the repository root (ignored by `.gitignore`, never commit it):
+### 2. Configure Environment Variables (`.env.local`)
+Create a `.env.local` file in the repository root:
 ```env
 JWT_SECRET=your-long-random-base64-secret
 GOOGLE_SAFE_BROWSING_API_KEY=your-google-safe-browsing-key
@@ -121,10 +115,9 @@ VIRUSTOTAL_API_KEY=your-virustotal-key
 ```
 
 ### 3. Build & Run the Backend (Port `8080`)
-> **Note:** Always start the backend from the **project root directory** so `models/url_classifier.model` resolves correctly.
+> **Note:** Always run the backend from the **project root directory** so `models/url_classifier.model` resolves correctly.
 
 ```powershell
-# Build backend JAR
 mvn clean package -DskipTests
 ```
 
@@ -157,7 +150,7 @@ Open **`http://localhost:5173/`** in your browser and verify backend health at *
 
 ---
 
-## Environment Variables
+## Configuration Reference
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
@@ -165,17 +158,15 @@ Open **`http://localhost:5173/`** in your browser and verify backend health at *
 | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/quishguard` | PostgreSQL JDBC URL |
 | `SPRING_DATASOURCE_USERNAME` | `postgres` | PostgreSQL username |
 | `SPRING_DATASOURCE_PASSWORD` | `postgres` | PostgreSQL password |
-| `DATABASE_URL` | — | Optional `postgres://` or `postgresql://` URI (auto-converted by `docker-entrypoint.sh`) |
 | `JWT_SECRET` | `CHANGE_ME_IN_LOCAL_ENV` | Secret used to sign JWT access/refresh tokens |
 | `GOOGLE_SAFE_BROWSING_API_KEY` | `NOT_SET` | Google Safe Browsing Lookup API key |
 | `VIRUSTOTAL_API_KEY` | `NOT_SET` | VirusTotal API v3 key |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Comma-separated allowed CORS origins |
-| `CORS_ALLOWED_ORIGIN_PATTERNS` | *(empty)* | Comma-separated wildcard CORS origin patterns (e.g., `https://*.onrender.com`) |
-| `VITE_API_BASE_URL` | `http://localhost:8080` | Frontend build-time backend URL |
+| `VITE_API_BASE_URL` | `http://localhost:8080` | Frontend API base URL |
 
 ---
 
-## Key API Endpoints
+## API Reference
 
 | Method | Endpoint | Auth | Description |
 | :--- | :--- | :--- | :--- |
@@ -188,25 +179,3 @@ Open **`http://localhost:5173/`** in your browser and verify backend health at *
 | `GET` | `/api/scan/{sessionId}/report` | Public | Download iText 7 PDF analysis report |
 | `GET` | `/api/scan/history` | Public / JWT | Fetch recent scan history |
 | `GET` | `/actuator/health` | Public | Service health check |
-
----
-
-## Cloud Deployment (Render Blueprint)
-
-This repository includes `render.yaml` and `Dockerfile` for 1-click deployment on Render:
-
-1. Push the repository to GitHub (`.env.local`, `backend/target/`, and `frontend/node_modules/` are excluded by `.gitignore`).
-2. In the **Render Dashboard**, select **New + → Blueprint** and connect your GitHub repo.
-3. Render automatically provisions:
-   - `quishguard-db` (PostgreSQL)
-   - `quishguard-backend` (Docker Web Service)
-   - `quishguard-frontend` (Static Site with SPA rewrite `/* → /index.html`)
-4. Enter your `GOOGLE_SAFE_BROWSING_API_KEY` and `VIRUSTOTAL_API_KEY` values when prompted and click **Deploy Blueprint**.
-
----
-
-## Sharing the Project Manually
-
-If sending the project folder directly (instead of via Git):
-- **Exclude:** `frontend/node_modules/`, `frontend/dist/`, and `backend/target/` (rebuilt via `npm install` and `mvn clean package -DskipTests`).
-- **Include:** Everything else listed in **Project Structure**, plus a `.env.local` if sharing credentials privately.
