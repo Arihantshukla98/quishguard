@@ -1,0 +1,42 @@
+# ===========================
+# QuishGuard Sentinel .gitignore
+# ===========================
+
+# ── Secrets (NEVER commit) ──
+.env
+.env.local
+.env.*.local
+*.env
+
+# ── Maven build output ──
+target/
+*.class
+*.jar
+*.war
+
+# ── Models / dataset (large binary files) ──
+models/*
+!models/url_classifier.model
+dataset/
+
+# ── IDE ──
+.idea/
+*.iml
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# ── Node / frontend ──
+node_modules/
+dist/
+.next/
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+
+# ── Logs ──
+*.log
+logs/

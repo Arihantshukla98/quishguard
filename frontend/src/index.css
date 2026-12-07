@@ -1,0 +1,167 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-color: #05050A; /* Extremely deep, premium space black */
+  --card-bg: rgba(255, 255, 255, 0.02);
+  --card-border: rgba(255, 255, 255, 0.05);
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --accent: #22D3EE;
+  --accent-glow: rgba(34, 211, 238, 0.25);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background-color: var(--bg-color);
+  color: var(--text-primary);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@layer components {
+  /* Premium Glass Card */
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+    @apply rounded-2xl p-6 transition-all duration-300;
+  }
+  
+  .card:hover {
+    border-color: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    transform: translateY(-2px);
+  }
+
+  /* Primary Action Button */
+  .btn-primary {
+    @apply relative inline-flex items-center justify-center gap-2 font-semibold text-sm px-6 py-3 rounded-full overflow-hidden transition-all duration-300;
+    background: var(--text-primary);
+    color: var(--bg-color);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+  }
+  .btn-primary:hover {
+    background: #FFFFFF;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 20px 0 rgba(255, 255, 255, 0.2);
+  }
+  .btn-primary:active {
+    transform: translateY(1px);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+  }
+
+  /* Ghost/Outline Button */
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 font-semibold text-sm px-6 py-3 rounded-full transition-all duration-300;
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+  .btn-ghost:hover {
+    background: rgba(255,255,255,0.05);
+    border-color: rgba(255,255,255,0.3);
+  }
+
+  /* Danger Button */
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 font-semibold text-sm px-6 py-3 rounded-full text-white transition-all duration-300;
+    background: #F43F5E;
+    box-shadow: 0 4px 15px rgba(244, 63, 94, 0.2);
+  }
+  .btn-danger:hover {
+    background: #E11D48;
+    box-shadow: 0 6px 20px rgba(244, 63, 94, 0.3);
+  }
+
+  /* Status Badges */
+  .badge-safe {
+    background: rgba(16, 185, 129, 0.1);
+    color: #34D399;
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    @apply px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase shadow-[0_0_10px_rgba(16,185,129,0.1)];
+  }
+  .badge-suspicious {
+    background: rgba(245, 158, 11, 0.1);
+    color: #FBBF24;
+    border: 1px solid rgba(245, 158, 11, 0.2);
+    @apply px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase shadow-[0_0_10px_rgba(245,158,11,0.1)];
+  }
+  .badge-dangerous {
+    background: rgba(244, 63, 94, 0.1);
+    color: #FB7185;
+    border: 1px solid rgba(244, 63, 94, 0.2);
+    @apply px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase shadow-[0_0_10px_rgba(244,63,94,0.1)];
+  }
+
+  /* Input Fields */
+  .input {
+    @apply w-full rounded-xl px-4 py-3 text-white text-sm outline-none transition-all duration-300;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: var(--text-primary);
+  }
+  .input::placeholder { color: rgba(255,255,255,0.3); }
+  .input:focus {
+    border-color: var(--accent);
+    background: rgba(255,255,255,0.05);
+    box-shadow: 0 0 0 4px var(--accent-glow);
+  }
+}
+
+/* ── Dynamic Mesh Background ── */
+.mesh-bg {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-color);
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(34, 211, 238, 0.08) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.05) 0px, transparent 50%),
+    radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.03) 0px, transparent 50%);
+}
+
+.mesh-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  opacity: 0.02;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Animations ── */
+@keyframes float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-15px) scale(1.02); }
+}
+
+@keyframes slide-up-fade {
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-slide-up {
+  animation: slide-up-fade 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
+
+.stagger-1 { animation-delay: 100ms; }
+.stagger-2 { animation-delay: 200ms; }
+.stagger-3 { animation-delay: 300ms; }
+
+/* ── Scrollbar Polish ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-color); }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }

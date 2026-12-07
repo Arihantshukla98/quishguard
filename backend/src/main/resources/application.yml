@@ -1,0 +1,58 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/quishguard}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+  webflux:
+    base-path: /
+
+jwt:
+  secret: ${JWT_SECRET:CHANGE_ME_IN_LOCAL_ENV}
+  access-token-expiry-ms: 900000
+  refresh-token-expiry-ms: 604800000
+
+api:
+  google-safe-browsing-key: ${GOOGLE_SAFE_BROWSING_API_KEY:NOT_SET}
+  virustotal-key: ${VIRUSTOTAL_API_KEY:NOT_SET}
+
+model:
+  path: models/url_classifier.model
+  retrain-if-missing: true
+
+dataset:
+  output-path: dataset/
+  phishtank-url: https://data.phishtank.com/data/online-valid.json
+
+privacy:
+  zero-data-retention: true
+  audit-log-enabled: true
+  offline-mode: false
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
