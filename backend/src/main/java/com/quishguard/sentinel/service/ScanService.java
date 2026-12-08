@@ -129,13 +129,10 @@ public class ScanService {
             int pageCount = Math.min(doc.getNumberOfPages(), 50);
 
             for (int pageIdx = 0; pageIdx < pageCount; pageIdx++) {
-                // Render at 300 DPI
-                BufferedImage pageImage = renderer.renderImageWithDPI(pageIdx, 300);
+                // Render at 200 DPI to keep memory low in constrained containers while preserving QR sharpness
+                BufferedImage pageImage = renderer.renderImageWithDPI(pageIdx, 200);
                 processImage(null, sessionId, pageIdx + 1, results, pageImage);
-
-                // Hint GC after each page
                 pageImage = null;
-                System.gc();
             }
 
             return pageCount;
@@ -156,21 +153,18 @@ public class ScanService {
 
     private void processImage(byte[] bytes, UUID sessionId, int pageNumber,
                                List<QrResultEntity> results, BufferedImage image) {
-        // Preprocess → 16 variants
-        List<BufferedImage> variants = imagePreprocessor.preprocess(image);
-
-        // Decode QR codes across all variants, deduplicate by URL
+        // Stream variants one-by-one and deduplicate by URL to avoid holding all variants in memory
         Set<String> seenUrls = new HashSet<>();
         List<QrDecoderService.DetectedQrCode> allDetected = new ArrayList<>();
 
-        for (BufferedImage variant : variants) {
+        imagePreprocessor.preprocessAndConsume(image, variant -> {
             List<QrDecoderService.DetectedQrCode> detected = qrDecoder.decodeAll(variant);
             for (QrDecoderService.DetectedQrCode qr : detected) {
                 if (seenUrls.add(qr.decodedUrl())) {
                     allDetected.add(qr);
                 }
             }
-        }
+        });
 
         // Analyze each unique URL
         for (QrDecoderService.DetectedQrCode qr : allDetected) {

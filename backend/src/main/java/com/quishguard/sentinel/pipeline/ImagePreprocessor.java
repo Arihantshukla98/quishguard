@@ -7,6 +7,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Pure-Java image preprocessor implementing grayscale conversion,
@@ -15,8 +16,9 @@ import java.util.List;
 @Service
 public class ImagePreprocessor {
 
-    private static final int MAX_DIMENSION_BEFORE_SCALE = 4000;
-    private static final double[] SCALES = {0.75, 1.0, 1.5, 2.0};
+    private static final int MAX_DIMENSION_BEFORE_SCALE = 1800;
+    private static final double[] LARGE_IMAGE_SCALES = {0.75, 1.0};
+    private static final double[] SMALL_IMAGE_SCALES = {1.0, 1.5, 2.0};
     private static final int[] ROTATIONS = {0, 90, 180, 270};
     private static final int ADAPTIVE_BLOCK_SIZE = 11;
     private static final double ADAPTIVE_C = 2.0;
@@ -31,42 +33,61 @@ public class ImagePreprocessor {
      */
     public List<BufferedImage> preprocess(BufferedImage original) {
         List<BufferedImage> variants = new ArrayList<>();
-        BufferedImage capped = ImageUtil.capDimension(original, MAX_DIMENSION_BEFORE_SCALE);
+        preprocessAndConsume(original, variants::add);
+        return variants;
+    }
 
-        for (double scale : SCALES) {
-            BufferedImage scaled = ImageUtil.scale(capped, scale);
+    /**
+     * Stream preprocessed variants one at a time to keep peak memory low on large PDFs/images.
+     */
+    public void preprocessAndConsume(BufferedImage original, Consumer<BufferedImage> consumer) {
+        BufferedImage capped = ImageUtil.capDimension(original, MAX_DIMENSION_BEFORE_SCALE);
+        consumer.accept(capped);
+
+        int maxDim = Math.max(capped.getWidth(), capped.getHeight());
+        double[] scales = maxDim > 1200 ? LARGE_IMAGE_SCALES : SMALL_IMAGE_SCALES;
+
+        for (double scale : scales) {
+            BufferedImage scaled = scale == 1.0 ? capped : ImageUtil.scale(capped, scale);
             int w = scaled.getWidth();
             int h = scaled.getHeight();
             int[] gray = toGrayscale(scaled, w, h);
+            scaled = null;
 
             BufferedImage thresholdedImg = toGrayImage(
                 adaptiveThresholdGaussian(gray, w, h, ADAPTIVE_BLOCK_SIZE, ADAPTIVE_C), w, h
             );
+            for (int rot : ROTATIONS) {
+                consumer.accept(rot == 0 ? thresholdedImg : ImageUtil.rotate(thresholdedImg, rot));
+            }
+            thresholdedImg = null;
+
             BufferedImage claheImg = toGrayImage(
                 applyClahe(gray, w, h, CLAHE_CLIP_LIMIT, CLAHE_GRID_SIZE, CLAHE_GRID_SIZE), w, h
             );
-
+            gray = null;
+            consumer.accept(claheImg);
             for (int rot : ROTATIONS) {
-                variants.add(rot == 0 ? thresholdedImg : ImageUtil.rotate(thresholdedImg, rot));
                 if (rot != 0) {
-                    variants.add(ImageUtil.rotate(claheImg, rot));
+                    consumer.accept(ImageUtil.rotate(claheImg, rot));
                 }
             }
-            variants.add(claheImg);
         }
-
-        return variants;
     }
 
     private int[] toGrayscale(BufferedImage img, int w, int h) {
-        int[] argb = img.getRGB(0, 0, w, h, null, 0, w);
+        int[] row = new int[w];
         int[] gray = new int[w * h];
-        for (int i = 0; i < argb.length; i++) {
-            int p = argb[i];
-            int r = (p >> 16) & 0xFF;
-            int g = (p >> 8) & 0xFF;
-            int b = p & 0xFF;
-            gray[i] = (r * 77 + g * 150 + b * 29) >> 8;
+        for (int y = 0; y < h; y++) {
+            img.getRGB(0, y, w, 1, row, 0, w);
+            int offset = y * w;
+            for (int x = 0; x < w; x++) {
+                int p = row[x];
+                int r = (p >> 16) & 0xFF;
+                int g = (p >> 8) & 0xFF;
+                int b = p & 0xFF;
+                gray[offset + x] = (r * 77 + g * 150 + b * 29) >> 8;
+            }
         }
         return gray;
     }
@@ -86,13 +107,13 @@ public class ImagePreprocessor {
     private int[] adaptiveThresholdGaussian(int[] gray, int w, int h, int blockSize, double c) {
         int radius = blockSize / 2;
         double sigma = 0.3 * ((blockSize - 1) * 0.5 - 1.0) + 0.8;
-        double[] kernel = buildGaussianKernel(radius, sigma);
+        float[] kernel = buildGaussianKernel(radius, sigma);
 
-        double[] horiz = new double[w * h];
+        float[] horiz = new float[w * h];
         for (int y = 0; y < h; y++) {
             int rowOffset = y * w;
             for (int x = 0; x < w; x++) {
-                double sum = 0.0;
+                float sum = 0.0f;
                 for (int k = -radius; k <= radius; k++) {
                     int sx = clamp(x + k, 0, w - 1);
                     sum += gray[rowOffset + sx] * kernel[k + radius];
@@ -105,7 +126,7 @@ public class ImagePreprocessor {
         for (int y = 0; y < h; y++) {
             int rowOffset = y * w;
             for (int x = 0; x < w; x++) {
-                double mean = 0.0;
+                float mean = 0.0f;
                 for (int k = -radius; k <= radius; k++) {
                     int sy = clamp(y + k, 0, h - 1);
                     mean += horiz[sy * w + x] * kernel[k + radius];
@@ -116,17 +137,17 @@ public class ImagePreprocessor {
         return out;
     }
 
-    private double[] buildGaussianKernel(int radius, double sigma) {
-        double[] kernel = new double[radius * 2 + 1];
+    private float[] buildGaussianKernel(int radius, double sigma) {
+        float[] kernel = new float[radius * 2 + 1];
         double twoSigmaSq = 2.0 * sigma * sigma;
         double sum = 0.0;
         for (int i = -radius; i <= radius; i++) {
             double val = Math.exp(-(i * i) / twoSigmaSq);
-            kernel[i + radius] = val;
+            kernel[i + radius] = (float) val;
             sum += val;
         }
         for (int i = 0; i < kernel.length; i++) {
-            kernel[i] /= sum;
+            kernel[i] /= (float) sum;
         }
         return kernel;
     }
