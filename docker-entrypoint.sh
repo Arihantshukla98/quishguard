@@ -24,4 +24,4 @@ if [ -z "$SPRING_DATASOURCE_URL" ] && [ -n "$DATABASE_URL" ]; then
   export SPRING_DATASOURCE_PASSWORD="${SPRING_DATASOURCE_PASSWORD:-$db_pass}"
 fi
 
-exec java -Djava.awt.headless=true -XX:MaxRAMPercentage=65.0 -jar /app/app.jar
+exec java -Djava.awt.headless=true -XX:+UseSerialGC -XX:MaxRAMPercentage=60.0 -jar /app/app.jar

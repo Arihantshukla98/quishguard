@@ -7,6 +7,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -16,7 +17,7 @@ import java.util.function.Consumer;
 @Service
 public class ImagePreprocessor {
 
-    private static final int MAX_DIMENSION_BEFORE_SCALE = 1800;
+    private static final int MAX_DIMENSION_BEFORE_SCALE = 1400;
     private static final double[] LARGE_IMAGE_SCALES = {0.75, 1.0};
     private static final double[] SMALL_IMAGE_SCALES = {1.0, 1.5, 2.0};
     private static final int[] ROTATIONS = {0, 90, 180, 270};
@@ -33,22 +34,56 @@ public class ImagePreprocessor {
      */
     public List<BufferedImage> preprocess(BufferedImage original) {
         List<BufferedImage> variants = new ArrayList<>();
-        preprocessAndConsume(original, variants::add);
+        preprocessAndConsume(original, variants::add, () -> false);
         return variants;
     }
 
     /**
-     * Stream preprocessed variants one at a time to keep peak memory low on large PDFs/images.
+     * Stream preprocessed variants one at a time, starting with fast upright passes and
+     * skipping heavy rotations/scales once QR codes have already been detected.
      */
-    public void preprocessAndConsume(BufferedImage original, Consumer<BufferedImage> consumer) {
+    public void preprocessAndConsume(BufferedImage original,
+                                     Consumer<BufferedImage> consumer,
+                                     BooleanSupplier foundAnyQr) {
         BufferedImage capped = ImageUtil.capDimension(original, MAX_DIMENSION_BEFORE_SCALE);
         consumer.accept(capped);
 
         int maxDim = Math.max(capped.getWidth(), capped.getHeight());
-        double[] scales = maxDim > 1200 ? LARGE_IMAGE_SCALES : SMALL_IMAGE_SCALES;
+        int[] baseGray = toGrayscale(capped, capped.getWidth(), capped.getHeight());
+        BufferedImage baseClahe = toGrayImage(
+            applyClahe(baseGray, capped.getWidth(), capped.getHeight(),
+                CLAHE_CLIP_LIMIT, CLAHE_GRID_SIZE, CLAHE_GRID_SIZE),
+            capped.getWidth(), capped.getHeight()
+        );
+        consumer.accept(baseClahe);
 
+        if (foundAnyQr.getAsBoolean()) {
+            return;
+        }
+
+        // Fallback sweep for rotated, faint, or small QR codes
+        BufferedImage baseThreshold = toGrayImage(
+            adaptiveThresholdGaussian(baseGray, capped.getWidth(), capped.getHeight(),
+                ADAPTIVE_BLOCK_SIZE, ADAPTIVE_C),
+            capped.getWidth(), capped.getHeight()
+        );
+        baseGray = null;
+
+        for (int rot : ROTATIONS) {
+            consumer.accept(rot == 0 ? baseThreshold : ImageUtil.rotate(baseThreshold, rot));
+            if (foundAnyQr.getAsBoolean()) return;
+            if (rot != 0) {
+                consumer.accept(ImageUtil.rotate(baseClahe, rot));
+                if (foundAnyQr.getAsBoolean()) return;
+            }
+        }
+        baseThreshold = null;
+        baseClahe = null;
+
+        double[] scales = maxDim > 1000 ? LARGE_IMAGE_SCALES : SMALL_IMAGE_SCALES;
         for (double scale : scales) {
-            BufferedImage scaled = scale == 1.0 ? capped : ImageUtil.scale(capped, scale);
+            if (scale == 1.0) continue;
+            BufferedImage scaled = ImageUtil.scale(capped, scale);
             int w = scaled.getWidth();
             int h = scaled.getHeight();
             int[] gray = toGrayscale(scaled, w, h);
@@ -59,6 +94,7 @@ public class ImagePreprocessor {
             );
             for (int rot : ROTATIONS) {
                 consumer.accept(rot == 0 ? thresholdedImg : ImageUtil.rotate(thresholdedImg, rot));
+                if (foundAnyQr.getAsBoolean()) return;
             }
             thresholdedImg = null;
 
@@ -66,11 +102,9 @@ public class ImagePreprocessor {
                 applyClahe(gray, w, h, CLAHE_CLIP_LIMIT, CLAHE_GRID_SIZE, CLAHE_GRID_SIZE), w, h
             );
             gray = null;
-            consumer.accept(claheImg);
             for (int rot : ROTATIONS) {
-                if (rot != 0) {
-                    consumer.accept(ImageUtil.rotate(claheImg, rot));
-                }
+                consumer.accept(rot == 0 ? claheImg : ImageUtil.rotate(claheImg, rot));
+                if (foundAnyQr.getAsBoolean()) return;
             }
         }
     }

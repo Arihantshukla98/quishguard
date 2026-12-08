@@ -12,6 +12,7 @@ import com.quishguard.sentinel.pipeline.QrDecoderService;
 import com.quishguard.sentinel.repository.QrResultRepository;
 import com.quishguard.sentinel.repository.ScanSessionRepository;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.slf4j.Logger;
@@ -120,8 +121,8 @@ public class ScanService {
     }
 
     private int processPdf(byte[] bytes, UUID sessionId, List<QrResultEntity> results) {
-        // PDFBox 3.0.x — Loader.loadPDF
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
+        // PDFBox 3.0.x — temp-file stream cache avoids keeping large PDF streams on heap
+        try (PDDocument doc = Loader.loadPDF(bytes, "", null, null, IOUtils.createTempFileOnlyStreamCache())) {
             // DISABLE JavaScript for security
             doc.getDocumentCatalog().setOpenAction(null);
 
@@ -129,8 +130,12 @@ public class ScanService {
             int pageCount = Math.min(doc.getNumberOfPages(), 50);
 
             for (int pageIdx = 0; pageIdx < pageCount; pageIdx++) {
-                // Render at 200 DPI to keep memory low in constrained containers while preserving QR sharpness
-                BufferedImage pageImage = renderer.renderImageWithDPI(pageIdx, 200);
+                // Cap rendered page longest side to 1400px regardless of PDF MediaBox/CropBox size
+                var box = doc.getPage(pageIdx).getCropBox();
+                float maxPt = box != null ? Math.max(box.getWidth(), box.getHeight()) : 0f;
+                float scale = maxPt > 0f ? Math.min(180f / 72f, 1400f / maxPt) : (180f / 72f);
+
+                BufferedImage pageImage = renderer.renderImage(pageIdx, scale);
                 processImage(null, sessionId, pageIdx + 1, results, pageImage);
                 pageImage = null;
             }
@@ -164,7 +169,7 @@ public class ScanService {
                     allDetected.add(qr);
                 }
             }
-        });
+        }, () -> !allDetected.isEmpty());
 
         // Analyze each unique URL
         for (QrDecoderService.DetectedQrCode qr : allDetected) {

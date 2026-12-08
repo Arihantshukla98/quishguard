@@ -2,6 +2,7 @@ package com.quishguard.sentinel.pipeline;
 
 import com.quishguard.sentinel.exception.FileValidationException;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.tika.Tika;
 import org.springframework.stereotype.Service;
@@ -65,8 +66,8 @@ public class FileValidationService {
             if (!isAuthenticated) {
                 throw new FileValidationException("PDF_REQUIRES_AUTH");
             }
-            // PDFBox 3.0.x page count check
-            try (PDDocument doc = Loader.loadPDF(bytes)) {
+            // PDFBox 3.0.x page count check with temp-file stream cache
+            try (PDDocument doc = Loader.loadPDF(bytes, "", null, null, IOUtils.createTempFileOnlyStreamCache())) {
                 int pageCount = doc.getNumberOfPages();
                 if (pageCount > MAX_PDF_PAGES) {
                     throw new FileValidationException("PDF_TOO_MANY_PAGES:" + pageCount);
